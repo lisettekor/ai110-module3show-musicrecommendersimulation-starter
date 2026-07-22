@@ -11,7 +11,9 @@ Your goal is to:
 - Evaluate what your system gets right and wrong
 - Reflect on how this mirrors real world AI recommenders
 
-Replace this paragraph with your own summary of what your version does.
+Real-world recommenders determines what the user is likely to enjoy by looking for items similar to their past choices or stated preferences. They balance several signals at once such as numeric traits, categories like genre, and behavioral patterns across users, and aim to reward those that fit a user's intent, rather than relying on popularity alone.
+
+My version is purely content-based, using the user's stated preferences and each song's attributes, and not other listeners' behavior. A genre match anchors the score as the strongest signal, a mood match refines it, and songs also score higher when their energy is close to the user's target. It's built to be simple and explainable such that every score can be broken down feature by feature and driven by measurable similarity rather than an opaque model.
 
 ---
 
@@ -19,15 +21,58 @@ Replace this paragraph with your own summary of what your version does.
 
 Explain your design in plain language.
 
+My system is fully content‑based. It uses the user’s stated preferences and each song’s attributes, not other listeners’ behavior. A matching genre is the strongest signal and anchors the score, a matching mood refines it, and songs also score higher when their energy is close to the user’s target. The design is intentionally simple and explainable such that every score can be broken down feature by feature and traced to measurable similarity rather than an opaque model.
+
+
 Some prompts to answer:
 
 - What features does each `Song` use in your system
   - For example: genre, mood, energy, tempo
+
+Each song carries many attributes in the data — its genre, mood, and several numeric audio features (energy, danceability, acousticness, valence, and tempo). The current scoring rule, however, uses just four of them: `genre`, `mood`, `energy`, and `acousticness`. The rest are stored and available for future experiments, but they do not affect the score yet.
+
 - What information does your `UserProfile` store
+
+The user profile stores the listener’s stated preferences: their preferred genre, preferred mood, a target energy level, and a `likes_acoustic` flag that toggles a small bonus for highly acoustic tracks.
+
 - How does your `Recommender` compute a score for each song
+
+Each song starts at a score of 0 and earns points against the user’s preferences:
+
+- **+2.0** if its genre matches the user’s favorite genre
+- **+1.0** if its mood matches the user’s favorite mood
+- **+1.5 × (1 − |song energy − target energy|)** for energy closeness — a gradient that ranges from 0 (far off) up to 1.5 (exact match)
+- **+0.5** if the user likes acoustic music and the song is highly acoustic (acousticness ≥ 0.7)
+
+The final score (maximum ≈ 5.0) is the sum of these components. Genre is weighted highest because it is the strongest "this is my kind of music" signal — it *anchors* the category, while mood *refines* within it. Energy is scored as a continuous similarity rather than an all-or-nothing match, and it is capped just below a genre match: a well-matched energy can break ties between same-genre songs, but it can never rescue a song from the wrong genre.
+
+### Algorithm Recipe
+
+```
+score = 0.0
+
+if song.genre == user.favorite_genre:        score += 2.0
+if song.mood  == user.favorite_mood:          score += 1.0
+score += 1.5 * (1 - abs(song.energy - user.target_energy))
+if user.likes_acoustic and song.acousticness >= 0.7:  score += 0.5
+
+# rank: sort all songs by score, descending; return the top K
+```
+
+| Signal | Type | Weight | Max points |
+|---|---|---|---|
+| Genre match | exact match | +2.0 | 2.0 |
+| Mood match | exact match | +1.0 | 1.0 |
+| Energy closeness | similarity (0–1) | ×1.5 | 1.5 |
+| Acoustic preference | conditional bonus | +0.5 | 0.5 |
+| | | **Total** | **≈ 5.0** |
+
 - How do you choose which songs to recommend
 
+Once all songs have been scored, the system sorts them from highest to lowest. The top‑scoring songs are recommended because they are the closest match to the user’s stated preferences. Every recommendation is fully explainable, since each score can be broken down feature by feature.
+
 You can include a simple diagram or bullet list if helpful.
+
 
 ---
 
@@ -68,16 +113,54 @@ You can add more tests in `tests/test_recommender.py`.
 
 ## Sample Recommendation Output
 
-Paste a sample of your recommender's output here as a text block so a reader can see what it produces:
+Running `python -m src.main` with the starter profile `{genre: "pop", mood: "happy", energy: 0.8}` produces:
 
 ```
-# e.g.:
-# User profile: genre=indie, mood=chill, energy=low
-# Recommendations:
-#   1. ...
-#   2. ...
-#   3. ...
+Loaded songs: 21
+
+============================================================
+  Recommendations for: genre=pop, mood=happy, energy=0.8
+============================================================
+
+1. Golden Hour - Neon Echo
+   Score: 4.48
+   Reasons:
+     - genre match (pop) (+2.0)
+     - mood match (happy) (+1.0)
+     - energy 0.79 vs target 0.80 (+1.48)
+
+2. Sunrise City - Neon Echo
+   Score: 4.47
+   Reasons:
+     - genre match (pop) (+2.0)
+     - mood match (happy) (+1.0)
+     - energy 0.82 vs target 0.80 (+1.47)
+
+3. Gym Hero - Max Pulse
+   Score: 3.30
+   Reasons:
+     - genre match (pop) (+2.0)
+     - energy 0.93 vs target 0.80 (+1.30)
+
+4. Rooftop Lights - Indigo Parade
+   Score: 2.44
+   Reasons:
+     - mood match (happy) (+1.0)
+     - energy 0.76 vs target 0.80 (+1.44)
+
+5. Concrete Bloom - Blockprint
+   Score: 1.50
+   Reasons:
+     - energy 0.80 vs target 0.80 (+1.50)
 ```
+
+Each reason shows its point contribution, so the numbers under a song add up to its score — e.g. Golden Hour: 2.0 + 1.0 + 1.48 = 4.48.
+
+A few things this output shows about the scoring recipe in action:
+
+- The two top songs are both pop + happy and are separated only by the **energy tiebreaker** (4.48 vs 4.47).
+- **Gym Hero** (right genre, wrong mood, 3.30) still outranks **Rooftop Lights** (right mood, wrong genre, 2.44) — the genre-over-mood weighting is visible here.
+- **Concrete Bloom** matches neither genre nor mood but has a perfect energy match, earning exactly the capped **1.5** — energy alone can never lift a song into match territory.
 
 **Screenshot or video** *(optional)*: <!-- Insert a screenshot or demo video link here -->
 
@@ -95,13 +178,14 @@ Use this section to document the experiments you ran. For example:
 
 ## Limitations and Risks
 
-Summarize some limitations of your recommender.
+This recommender is deliberately simple, and its scoring recipe builds in a few predictable biases:
 
-Examples:
-
-- It only works on a tiny catalog
-- It does not understand lyrics or language
-- It might over favor one genre or mood
+- **Genre over-prioritization.** Because a genre match (+2.0) is worth more than any other single signal, the system tends to bunch recommendations inside the user's favorite genre. A song from a different genre that perfectly matches the user's mood and energy can still be ranked below a mediocre in-genre song — so great cross-genre matches get overlooked.
+- **Mood is easily outweighed.** A mood match adds only +1.0, less than genre and less than a strong energy match (up to +1.5). Users who care most about *feel* rather than *category* may find the rankings don't reflect their real intent.
+- **Only four signals count.** Danceability, valence, and tempo are in the data but never affect the score, so two songs that differ a lot on those traits can score identically. The recipe is blind to whatever those features capture.
+- **Rigid categorical matching.** Genre and mood are all-or-nothing string matches. Near-neighbors like "pop" vs "indie pop," or "chill" vs "relaxed," earn zero points despite being musically close, so obvious good matches can be missed on a spelling technicality.
+- **Tiny, fixed catalog.** With only ~21 songs and no popularity, freshness, or diversity signals, the system can repeatedly surface the same handful of tracks and offers little discovery.
+- **No understanding of the music itself.** It scores metadata, not audio or lyrics — it has no idea what a song is actually about.
 
 You will go deeper on this in your model card.
 
