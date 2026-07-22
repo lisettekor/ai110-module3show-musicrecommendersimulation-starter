@@ -168,11 +168,50 @@ A few things this output shows about the scoring recipe in action:
 
 ## Experiments You Tried
 
-Use this section to document the experiments you ran. For example:
+I ran three experiments against the pop/happy/0.8 profile (and a few others) to see how the scoring recipe responds to changes. The baseline top 5 is:
 
-- What happened when you changed the weight on genre from 2.0 to 0.5
-- What happened when you added tempo or valence to the score
-- How did your system behave for different types of users
+```
+1. Golden Hour    (pop/happy)      4.48
+2. Sunrise City   (pop/happy)      4.47
+3. Gym Hero       (pop/intense)    3.30
+4. Rooftop Lights (indie pop/happy) 2.44
+5. Concrete Bloom (hip hop)        1.50
+```
+
+### 1. Lowering the genre weight from 2.0 to 0.5
+
+With genre worth only 0.5, **Rooftop Lights** (indie pop / *happy*) jumped from #4 to #3, overtaking **Gym Hero** (pop / *intense*):
+
+```
+1. Golden Hour    (pop/happy)       2.98
+2. Sunrise City   (pop/happy)       2.97
+3. Rooftop Lights (indie pop/happy) 2.44   <- up from #4
+4. Gym Hero       (pop/intense)     1.80   <- down from #3
+```
+
+**Takeaway:** genre weight is the main "diversity dial." When genre dominates (2.0), a wrong-mood song in the right genre still beats a right-mood song in a neighboring genre. Drop it to 0.5 and *mood* effectively takes over as the tiebreaker, so the list diversifies across genres. This directly confirms the genre-over-prioritization bias noted below.
+
+### 2. Adding valence to the score
+
+I added a valence-closeness term (weight 1.0, target 0.9) on top of the recipe. All scores rose (new max ≈ 5.44), and the pop songs kept the top spots — but **Groove Machine** (funk, valence 0.85) entered the top 5, displacing Concrete Bloom:
+
+```
+1. Golden Hour     (pop, val 0.86)  5.44
+...
+5. Groove Machine  (funk, val 0.85) 2.42   <- new entry
+```
+
+**Takeaway:** valence rewards "positive-sounding" songs regardless of genre, so it pulls in cross-genre tracks that *feel* right. It's a good candidate for a future signal, but it inflates the maximum score, so weights would need rebalancing if it were made permanent.
+
+### 3. Different user types
+
+| Profile | Result | What it shows |
+|---|---|---|
+| lofi / chill / 0.4 | Top 3 all lofi+chill, scores ~4.4, smooth drop-off | Works well when the genre is well-represented in the catalog |
+| jazz / relaxed / 0.35, likes acoustic | **Coffee Shop Stories** 4.97, then a cliff to 2.00 | Only *one* jazz song exists — the acoustic bonus pushes it near max, but the rest of the list is weak energy-only filler |
+| metal / aggressive / 0.95 | **Ironclad** 4.46, then everything else ≈ 1.3–1.5 | Same sparse-genre problem: one true match, then unrelated high-energy songs |
+
+**Takeaway:** the system only feels "smart" for genres with several catalog entries (pop, lofi). For thin genres (jazz, metal) it surfaces one strong match and then falls back to energy-only matches from unrelated genres — a direct symptom of the tiny-catalog limitation below.
 
 ---
 
