@@ -4,8 +4,6 @@
 
 **VibeMatch 1.0** — a taste-based music recommender simulation.
 
-*(Placeholder name — feel free to rename.)*
-
 ---
 
 ## 2. Intended Use  
